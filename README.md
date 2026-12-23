@@ -201,6 +201,8 @@ Com uma única conta, **Barras a exibir** continua em **Exibição**, como no or
 - A janela de contas também informa **com qual conta o Claude Code está conectado naquela máquina**, que não é necessariamente a que o widget está mostrando
 - **Uma página por conta:** abra com **Gerenciar** para ver o plano, a situação da assinatura, a organização e o uso extra, renomear, escolher a cor e administrar as credenciais
 - **Resets de limite:** quando a Anthropic concede a uma conta um reset de limite, a página mostra quantos restam e até quando, e usa um depois de uma confirmação. Isso exige a chave de sessão da conta
+- **Aviso de reset:** algumas vezes por dia o widget confere se a conta ganhou um reset e avisa com uma notificação do Windows, na chegada e quando falta um dia ou menos para expirar. Enquanto houver um guardado, a conta leva a marca **↺** com a quantidade; passar o mouse diz até quando vale. O widget nunca usa um reset sozinho
+- **Limite zerado antes da hora:** quando a Anthropic zera os limites de todos, o widget percebe pela queda do uso semanal e avisa, depois de confirmar numa segunda leitura. Vale também para contas lidas só pelo login do Claude Code. Um reset que você mesmo usou não gera esse aviso, desde que a conta tenha a chave de sessão
 - Adicionar uma conta que **já está na lista** atualiza a existente em vez de duplicar
 - Um login que pertence a **mais de uma organização** (pessoal e de equipe, por exemplo) pode ser adicionado uma vez para cada
 
@@ -337,6 +339,7 @@ Verificações que acompanham o fork:
 
 ```powershell
 python scripts\check-i18n.py          # os quatro idiomas têm as mesmas chaves
+python scripts\test-reset-watch.py    # avisos de reset de limite
 python scripts\test-update-check.py   # quando o widget procura versão nova
 python scripts\test-agy-accounts.py   # conector do Antigravity, com respostas simuladas
 python scripts\test-agy-widget.py     # o widget inteiro sobre contas simuladas

@@ -68,6 +68,10 @@ def claude_answer(src):
 CLAUDE_GONE = {'on': False}
 w._fetch_usage_key = claude_answer
 w.fetch_usage_claude_code = refuse
+GRANTS, TOLD = [], []
+w.fetch_resets = lambda key, org, rotated=None: {
+    'grants': [dict(g) for g in GRANTS], 'next_grant': None, 'session': None,
+    'weekly_resets_at': None}
 # An account not on show is read at every round here, not once a minute.
 w.Widget.OTHERS_GAP_S = 0
 w.Widget._schedule_update_check = lambda self: HOLD.__setitem__('widget', self)
@@ -772,12 +776,64 @@ def context_launch(root):
     check('an account in error shows no context', made() is None)
 
 
+def resets_launch(root):
+    """An account with a limit reset kept: the mark, on every layout."""
+    widget = HOLD['widget']
+    told = TOLD
+    mark = lambda: widget._rings_rows.get('claude-1', {}).get('mark')  # noqa: E731
+    line = lambda: (widget.rings_frame.winfo_reqwidth(),  # noqa: E731
+                    widget.rings_frame.winfo_reqheight())
+    size = lambda: (widget.root.winfo_width(), widget.root.winfo_height())  # noqa: E731
+    check('the strip marks the account that has a reset kept',
+          (yield 15, lambda: mark() is not None and mark().cget('text') == '\u21ba2'))
+    yield 0.4, None
+    check('and only that one, in a line that holds it',
+          widget._rings_rows['agy-1']['mark'] is None and size() == line(), (size(), line()))
+    tip = widget._rings_rows['claude-1']['cells']['session'][3]['text']
+    check('until when is on hover', 'guardado: 2' in tip, tip)
+    check('it was announced once', len(told) == 1 and 'Work' in told[0][0], told)
+    widget._resets_due.clear()
+    widget.refresh()
+    yield 15, lambda: not widget._fetch_busy and 'claude-1' in widget._resets_due
+    yield 0.4, None
+    check('and not again when read again', len(told) == 1, told)
+    widget._toggle_rings()
+    yield 4, lambda: not widget._reshaping
+    widget._toggle_essential()
+    yield 4, lambda: not widget._reshaping
+    yield 0.4, None
+    head = widget._others_rows['claude-1']['head']
+    check('the bars mark it beside its name', head.cget('text').endswith('\u21ba2'),
+          head.cget('text'))
+    GRANTS.clear()
+    widget._resets_due.clear()
+    widget.refresh()
+    check('used, the mark goes',
+          (yield 15, lambda: '\u21ba' not in widget._others_rows['claude-1']['head'].cget('text')))
+    check('and it is known to be the user\'s doing',
+          widget.cfg['accounts'][0].get('reset_used_at', 0) > time.time() - 60)
+
+
 def main():
-    if '--context' in sys.argv[1:]:
+    if '--resets' in sys.argv[1:]:
+        globals()['script'] = resets_launch
+        sys.argv.append('--rings-strip')
+        # fetch_resets is the bench's own. Before the window: the first
+        # reading may be over before the script starts.
+        w.Widget._reset_bench_net = True
+        TOLD.clear()
+        w.Widget._tell = lambda self, *lines: TOLD.append(lines)
+        soon = w.datetime.now(w.timezone.utc) + w.timedelta(days=9)
+        GRANTS.append({'id': 'launch', 'label': '', 'left': 2, 'total': 2,
+                       'ends_at': soon.isoformat(), 'usable': True,
+                       'needs_limit': False, 'clears': []})
+    elif '--context' in sys.argv[1:]:
         globals()['script'] = context_launch
     strip = '--rings-strip' in sys.argv[1:]
     rings = strip or '--rings' in sys.argv[1:]
-    if rings:
+    if '--resets' in sys.argv[1:]:
+        pass
+    elif rings:
         globals()['script'] = rings_launch
     elif '--context' not in sys.argv[1:]:
         model_checks()
@@ -800,15 +856,20 @@ def main():
         # process of its own, as a second window in this one would reuse
         # pictures made for a Tk that is gone.
         import subprocess
+        runs = []       # side by side: each has a window and a folder of its own
         for form, what in (('--rings', 'the widget opens in the ring layout too'),
                            ('--rings-strip', 'and in its strip'),
-                           ('--context', 'the context has a bar of its own')):
-            again = subprocess.run([sys.executable, os.path.abspath(__file__), form],
-                                   capture_output=True, timeout=120)
-            lines = again.stdout.decode('utf-8', 'replace').splitlines()
+                           ('--context', 'the context has a bar of its own'),
+                           ('--resets', 'a limit reset kept is marked')):
+            runs.append((what, subprocess.Popen(
+                [sys.executable, os.path.abspath(__file__), form],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)))
+        for what, again in runs:
+            out, err = again.communicate(timeout=120)
+            lines = out.decode('utf-8', 'replace').splitlines()
             print('\n'.join('      ' + line for line in lines if line[:2] in ('ok', 'FA')))
             check(what, again.returncode == 0,
-                  '\n'.join(lines[-25:]) + again.stderr.decode('utf-8', 'replace')[-1500:])
+                  '\n'.join(lines[-25:]) + err.decode('utf-8', 'replace')[-1500:])
     try:
         log = open(w.LOG_FILE, encoding='utf-8').read()
     except OSError:

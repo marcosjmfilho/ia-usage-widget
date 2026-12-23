@@ -111,6 +111,8 @@ if _SRC_DIR not in sys.path:
 import cc_accounts  # noqa: E402
 # So does the reader of an Antigravity CLI account, on the same terms.
 import agy_accounts  # noqa: E402
+# And what decides which news of the limit resets is worth telling.
+import reset_watch  # noqa: E402
 
 # ─── DPI awareness ──────────────────────────────────
 try:
@@ -264,7 +266,7 @@ BAR_DEFAULT_FILL = {'session': BAR_FILL_SESSION,
 BAR_PRESETS = [BAR_FILL_SESSION, BAR_FILL_WEEKLY, BAR_FILL_HIGH, BAR_FILL_PURPLE]
 
 # ─── App ────────────────────────────────────────────
-APP_VERSION = '2.13.1'
+APP_VERSION = '2.14.0'
 
 # ─── Auto-update ────────────────────────────────────
 # This fork's own releases: it carries the pt-BR translation, the Antigravity
@@ -936,7 +938,7 @@ LANG = {
         'split_intro': 'Split the weekly bar into equal parts.',
         'split_remove': 'Remove split',
         'tip_split': 'Splits the weekly bar into equal parts.',
-        'tip_notifications': 'Windows notification when session usage crosses a threshold.',
+        'tip_notifications': 'Windows notification when session usage crosses a threshold, when you are granted a limit reset or one is about to expire, and when the weekly limit is cleared early.',
         'tip_autostart': 'Launch the widget automatically when you sign in to Windows.',
         'tip_taskbar': 'Show a taskbar button with a usage progress overlay.',
         'menu_refresh_interval': 'Refresh interval\u2026',
@@ -1051,6 +1053,14 @@ LANG = {
         'reset_r_auth': 'The session key was refused: update it, then try again.',
         'reset_r_no_answer': 'No answer from claude.ai. Check Settings > Usage on claude.ai before trying again.',
         'reset_r_changed': 'Nothing was used: the account changed in the meantime.',
+        'reset_toast_new': 'New limit reset for {name} (left: {left})',
+        'reset_toast_until': 'Valid until {when}. Use it from Accounts whenever you like.',
+        'reset_toast_any': 'Use it from Accounts whenever you like.',
+        'reset_toast_ending': 'The limit reset of {name} is about to expire',
+        'reset_toast_early': 'The weekly limit of {name} was cleared early',
+        'reset_toast_early_how': 'It was at {was}% and is now at {now}%. It was due on {when}.',
+        'reset_mark_tip': 'Limit reset saved: {left} · until {when}',
+        'reset_mark_tip_any': 'Limit reset saved: {left}',
         # Antigravity CLI: an account read through the login `agy` keeps here.
         'auth_agy': 'Antigravity CLI login',
         'auth_cc_dir': 'Claude Code login in another folder',
@@ -1268,7 +1278,7 @@ LANG = {
         'split_intro': 'Dividi la barra settimanale in parti uguali.',
         'split_remove': 'Rimuovi suddivisione',
         'tip_split': 'Divide la barra settimanale in parti uguali.',
-        'tip_notifications': 'Notifica di Windows quando il consumo della sessione supera una soglia.',
+        'tip_notifications': 'Notifica di Windows quando il consumo della sessione supera una soglia, quando ricevi un reset dei limiti o uno sta per scadere, e quando il limite settimanale viene azzerato in anticipo.',
         'tip_autostart': 'Avvia il widget automaticamente quando accedi a Windows.',
         'tip_taskbar': 'Mostra un pulsante nella taskbar con la barra di avanzamento del consumo.',
         'menu_refresh_interval': 'Intervallo aggiornamento\u2026',
@@ -1381,6 +1391,14 @@ LANG = {
         'reset_r_auth': 'La chiave di sessione \u00e8 stata rifiutata: aggiornala e riprova.',
         'reset_r_no_answer': 'Nessuna risposta da claude.ai. Controlla Impostazioni > Utilizzo su claude.ai prima di riprovare.',
         'reset_r_changed': 'Non \u00e8 stato usato niente: nel frattempo l\u2019account \u00e8 cambiato.',
+        'reset_toast_new': 'Nuovo reset dei limiti per {name} (rimasti: {left})',
+        'reset_toast_until': 'Vale fino al {when}. Usalo da Account quando vuoi.',
+        'reset_toast_any': 'Usalo da Account quando vuoi.',
+        'reset_toast_ending': 'Il reset dei limiti di {name} sta per scadere',
+        'reset_toast_early': 'Il limite settimanale di {name} è stato azzerato in anticipo',
+        'reset_toast_early_how': 'Era al {was}% e ora è al {now}%. Era previsto per il {when}.',
+        'reset_mark_tip': 'Reset dei limiti da parte: {left} · fino al {when}',
+        'reset_mark_tip_any': 'Reset dei limiti da parte: {left}',
         'auth_agy': 'Login di Antigravity CLI',
         'auth_cc_dir': 'Login di Claude Code in un’altra cartella',
         'dlg_add_cc_dir_detail': 'Mostra il consumo dell’account con cui Claude Code è autenticato in {folder} (un secondo login, tenuto con CLAUDE_CONFIG_DIR). Niente da incollare: il login viene letto dov’è e non viene mai modificato.',
@@ -1598,7 +1616,7 @@ LANG = {
         'split_intro': '\u9031\u9593\u30d0\u30fc\u3092\u7b49\u5206\u3057\u307e\u3059\u3002',
         'split_remove': '\u5206\u5272\u3092\u89e3\u9664',
         'tip_split': '\u9031\u9593\u30d0\u30fc\u3092\u7b49\u5206\u3057\u307e\u3059\u3002',
-        'tip_notifications': '\u30bb\u30c3\u30b7\u30e7\u30f3\u4f7f\u7528\u91cf\u304c\u3057\u304d\u3044\u5024\u3092\u8d85\u3048\u308b\u3068Windows\u901a\u77e5\u3092\u8868\u793a\u3057\u307e\u3059\u3002',
+        'tip_notifications': 'セッション使用量がしきい値を超えたとき、制限リセットを受け取ったときや期限が近いとき、週間制限が予定より早くリセットされたときにWindows通知を表示します。',
         'tip_autostart': 'Windows\u306b\u30b5\u30a4\u30f3\u30a4\u30f3\u3059\u308b\u3068\u81ea\u52d5\u7684\u306b\u30a6\u30a3\u30b8\u30a7\u30c3\u30c8\u3092\u8d77\u52d5\u3057\u307e\u3059\u3002',
         'tip_taskbar': '\u30bf\u30b9\u30af\u30d0\u30fc\u306b\u4f7f\u7528\u72b6\u6cc1\u3092\u91cd\u306d\u305f\u30dc\u30bf\u30f3\u3092\u8868\u793a\u3057\u307e\u3059\u3002',
         'menu_refresh_interval': '\u66f4\u65b0\u9593\u9694\u2026',
@@ -1711,6 +1729,14 @@ LANG = {
         'reset_r_auth': '\u30bb\u30c3\u30b7\u30e7\u30f3\u30ad\u30fc\u304c\u62d2\u5426\u3055\u308c\u307e\u3057\u305f\u3002\u66f4\u65b0\u3057\u3066\u304b\u3089\u3082\u3046\u4e00\u5ea6\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002',
         'reset_r_no_answer': 'claude.ai \u304b\u3089\u5fdc\u7b54\u304c\u3042\u308a\u307e\u305b\u3093\u3002\u3082\u3046\u4e00\u5ea6\u8a66\u3059\u524d\u306b\u3001claude.ai \u306e\u8a2d\u5b9a > \u4f7f\u7528\u72b6\u6cc1\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044\u3002',
         'reset_r_changed': '\u4f7f\u7528\u3055\u308c\u3066\u3044\u307e\u305b\u3093: \u305d\u306e\u9593\u306b\u30a2\u30ab\u30a6\u30f3\u30c8\u304c\u5909\u308f\u308a\u307e\u3057\u305f\u3002',
+        'reset_toast_new': '{name} に新しい制限リセット (残り {left})',
+        'reset_toast_until': '{when} まで有効。アカウント画面からいつでも使えます。',
+        'reset_toast_any': 'アカウント画面からいつでも使えます。',
+        'reset_toast_ending': '{name} の制限リセットの期限が近づいています',
+        'reset_toast_early': '{name} の週間制限が予定より早くリセットされました',
+        'reset_toast_early_how': '{was}% から {now}% になりました。予定は {when} でした。',
+        'reset_mark_tip': '保存中の制限リセット: {left} · {when} まで',
+        'reset_mark_tip_any': '保存中の制限リセット: {left}',
         'auth_agy': 'Antigravity CLI ログイン',
         'auth_cc_dir': '別フォルダーの Claude Code ログイン',
         'dlg_add_cc_dir_detail': '{folder} で Claude Code がサインインしているアカウントの使用量を表示します (CLAUDE_CONFIG_DIR で保持している 2 つ目のログイン)。貼り付けは不要で、ログインはその場で読み取るだけで変更しません。',
@@ -1928,7 +1954,7 @@ LANG = {
         'split_intro': 'Divide a barra semanal em partes iguais.',
         'split_remove': 'Remover divisão',
         'tip_split': 'Divide a barra semanal em partes iguais.',
-        'tip_notifications': 'Notificação do Windows quando o uso da sessão cruza um limiar.',
+        'tip_notifications': 'Notificação do Windows quando o uso da sessão cruza um limiar, quando você ganha um reset de limite ou um está para expirar, e quando o limite semanal é zerado antes da hora.',
         'tip_autostart': 'Abre o widget automaticamente quando você entra no Windows.',
         'tip_taskbar': 'Mostra um botão na barra de tarefas com o progresso do uso.',
         'menu_refresh_interval': 'Intervalo de atualização…',
@@ -2043,6 +2069,14 @@ LANG = {
         'reset_r_auth': 'A chave de sessão foi recusada: atualize-a e tente de novo.',
         'reset_r_no_answer': 'Sem resposta do claude.ai. Confira Configurações > Uso no claude.ai antes de tentar de novo.',
         'reset_r_changed': 'Nada foi usado: a conta mudou nesse meio-tempo.',
+        'reset_toast_new': 'Novo reset de limite para {name} (restam: {left})',
+        'reset_toast_until': 'Vale até {when}. Use em Contas quando quiser.',
+        'reset_toast_any': 'Use em Contas quando quiser.',
+        'reset_toast_ending': 'O reset de limite de {name} está para expirar',
+        'reset_toast_early': 'O limite semanal de {name} foi zerado antes da hora',
+        'reset_toast_early_how': 'Estava em {was}% e agora está em {now}%. O previsto era {when}.',
+        'reset_mark_tip': 'Reset de limite guardado: {left} · até {when}',
+        'reset_mark_tip_any': 'Reset de limite guardado: {left}',
         # Antigravity CLI: conta lida pelo login que o `agy` guarda aqui.
         'auth_agy': 'Login do Antigravity CLI',
         'auth_cc_dir': 'Login do Claude Code em outra pasta',
@@ -4660,8 +4694,9 @@ def parse_resets(data):
     return out
 
 
-def fetch_resets(session_key, org_id):
-    """The resets claude.ai grants this account (parse_resets), or raising."""
+def fetch_resets(session_key, org_id, rotated=None):
+    """The resets claude.ai grants this account (parse_resets), or raising.
+    `rotated` is called with the new key when the answer carries one."""
     headers, body = _curl_call(RESET_STATUS_URL.format(org_id),
                                f'sessionKey={session_key}; lastActiveOrg={org_id}')
     code = _http_status(headers)
@@ -4669,6 +4704,9 @@ def fetch_resets(session_key, org_id):
         raise RuntimeError(t('key_invalid_or_expired'))
     if code is not None and code >= 400:
         raise RuntimeError(f'HTTP {code}')
+    new_key = _rotated_key(headers, session_key) if rotated else None
+    if new_key:
+        rotated(new_key)
     try:
         return parse_resets(json.loads(body))
     except ValueError:
@@ -7305,6 +7343,9 @@ class Widget:
                                                      self._last_data)
         if ctx:
             lines.append(ctx[2])
+        saved = self._reset_saved(active_account(self.cfg))
+        if saved:
+            lines.append(saved[1])
         if sec._err and getattr(self, '_last_error', None):
             lines.append(self._last_error)
         elif getattr(self, '_soft_note', None):
@@ -7600,8 +7641,8 @@ class Widget:
         acc = active_account(self.cfg)
         if acc is None or (account_provider(acc) != PROVIDER_AGY
                            and len(self.cfg.get('accounts', [])) < 2):
-            return 'Claude Usage'
-        return self._account_label(acc, 20)
+            return 'Claude Usage' + self._reset_mark(acc)
+        return self._account_label(acc, 20) + self._reset_mark(acc)
 
     def _relabel_bars(self):
         """Write every bar's label again, on the stacked bars and on the
@@ -7733,11 +7774,166 @@ class Widget:
             except (tk.TclError, RuntimeError):
                 return
 
+    # ── News of the limit resets (reset_watch) ──────
+
+    # How often claude.ai is asked for the resets it granted an account, and
+    # how soon again after an answer that did not come.
+    RESETS_GAP_S = 6 * 3600
+    RESETS_RETRY_S = 3600
+
+    def _watch_resets(self):
+        """Ask claude.ai for the resets granted to each account on the widget,
+        a few times a day. On the refresh worker, after the accounts were
+        read. Only with a session key: a Claude Code login is not told. It
+        only reads: using one takes the user, on the account's page."""
+        if cc_accounts.on_bench() and not getattr(self, '_reset_bench_net', False):
+            return
+        due = self.__dict__.setdefault('_resets_due', {})
+        gens = self.__dict__.setdefault('_reset_gen', {})
+        try:
+            accounts = [a for a in list(self.cfg.get('accounts', []))
+                        if a.get('id') and a.get('org_id') and not a.get('hidden')
+                        and AUTH_KEY in account_methods(a)]
+        except Exception:
+            return
+        for acc in accounts:
+            aid, key, org = acc['id'], acc.get('session_key'), acc['org_id']
+            if time.time() < due.get(aid, 0.0):
+                continue
+            due[aid] = time.time() + self.RESETS_GAP_S
+            gen, turned = gens.get(aid, 0), []
+            try:
+                status = fetch_resets(key, org, turned.append)
+            except Exception as e:
+                wlog(f'RESET  not read: {_redact(str(e))}')
+                due[aid] = time.time() + self.RESETS_RETRY_S
+                status = None
+            try:
+                if turned:
+                    self.root.after(0, self._apply_rotated_key, aid, turned[0], key)
+                if status is not None:
+                    self.root.after(0, self._on_resets, aid, org, gen, status)
+            except (tk.TclError, RuntimeError):
+                return
+
+    def _on_resets(self, aid, org, gen, status):
+        """The resets of an account, read by _watch_resets (main thread)."""
+        acc = next((a for a in self.cfg.get('accounts', []) if a.get('id') == aid), None)
+        if acc is None:
+            return
+        if acc.get('org_id') != org or gen != self._reset_gen.get(aid, 0):
+            # Of another organization, or of before a reset was used.
+            self._resets_due.pop(aid, None)
+            return
+        now, kept = time.time(), acc.get('resets_seen') or {}
+        seen, gained, ending, used = reset_watch.news(
+            kept.get('grants') if kept.get('org') == org else None, status['grants'], now)
+        if used:
+            acc['reset_used_at'] = int(now)
+        if used or {'org': org, 'grants': seen} != kept:
+            acc['resets_seen'] = {'org': org, 'grants': seen}
+            save_cfg(self.cfg)
+        self.__dict__.setdefault('_resets', {})[aid] = {
+            'org': org, 'grants': status['grants'], 'at': now}
+        wlog(f'RESET  {len(status["grants"])} grant(s), {len(gained)} new, '
+             f'{len(ending)} about to end' + (', one used' if used else ''))
+        name = self._account_label(acc, 32)
+        for key, grants in (('reset_toast_new', gained), ('reset_toast_ending', ending)):
+            for g in grants:
+                when = reset_when(g['ends_at'])
+                self._tell(t(key).format(name=name, left=g['left']),
+                           t('reset_toast_until').format(when=when) if when
+                           else t('reset_toast_any'))
+        self._refresh_others()
+
+    def _tell(self, *lines):
+        """A Windows notification, unless they are switched off. From a thread
+        of its own: Windows takes its time, and the widget would stand still."""
+        if self.cfg.get('notifications_enabled', True):
+            threading.Thread(target=show_toast, args=(t('toast_title'), lines),
+                             daemon=True).start()
+
+    def _note_week(self, acc, d):
+        """Follow an account's week from one reading to the next, and say when
+        it was cleared before its time: what Anthropic does for everybody now
+        and then, and tells nobody's widget. A reset the user spent does the
+        same to the numbers and is not news to them."""
+        week = (d or {}).get('seven_day') or {}
+        if (acc is None or account_provider(acc) != PROVIDER_CLAUDE
+                or not isinstance(week.get('utilization'), (int, float))):
+            return
+        aid, pct, now = acc.get('id'), float(week['utilization']), time.time()
+        whose = acc.get('org_id') or ''
+        if acc.get('cc_dir'):
+            # That account is whoever is signed in there.
+            login = cc_dir_login(acc['cc_dir']) or {}
+            whose = f"{login.get('org') or whose}/{login.get('account') or ''}"
+        falls = self.__dict__.setdefault('_week_falls', {})
+        base = acc.get('week_seen') or {}
+        if base.get('org') == whose and reset_watch.cleared_early(base, pct, now):
+            if aid not in falls:
+                # Not told yet, and what was seen before stays: the next
+                # readings confirm it, and claude.ai is asked meanwhile
+                # whether a reset of the user's own is what did it.
+                falls[aid] = now
+                self.__dict__.setdefault('_resets_due', {}).pop(aid, None)
+                return
+            waited = now - falls[aid]
+            if waited < reset_watch.CONFIRM_S:
+                return
+            told = getattr(self, '_resets', {}).get(aid) or {}
+            if (AUTH_KEY in account_methods(acc) and told.get('at', 0) < falls[aid]
+                    and waited < 2 * self.RESETS_RETRY_S):
+                # claude.ai has not said yet whether it was the user's own.
+                return
+            if acc.get('reset_used_at', 0) < base.get('at', 0):
+                wlog(f'RESET  week cleared early: {base["pct"]:.0f}% -> {pct:.0f}%')
+                self._tell(t('reset_toast_early').format(name=self._account_label(acc, 32)),
+                           t('reset_toast_early_how').format(
+                               was=int(base['pct']), now=int(pct),
+                               when=reset_when(base['resets_at'])))
+        falls.pop(aid, None)
+        fresh = {'org': whose, 'pct': pct, 'resets_at': week.get('resets_at'), 'at': int(now)}
+        changed = any(base.get(k) != fresh[k] for k in ('org', 'pct'))
+        acc['week_seen'] = fresh
+        if changed:
+            save_cfg(self.cfg)
+
+    def _reset_saved(self, acc):
+        """(how many resets the account has kept, the sentence that says so),
+        or None."""
+        kept = getattr(self, '_resets', {}).get((acc or {}).get('id'))
+        if not kept or kept['org'] != acc.get('org_id'):
+            return None
+        grants = reset_watch.alive(kept['grants'], time.time())
+        if not grants:
+            return None
+        left = sum(g['left'] for g in grants)
+        ends = sorted((reset_watch.moment(g['ends_at']), g['ends_at']) for g in grants
+                      if reset_watch.moment(g['ends_at']) is not None)
+        if ends:
+            return left, t('reset_mark_tip').format(left=left, when=reset_when(ends[0][1]))
+        return left, t('reset_mark_tip_any').format(left=left)
+
+    def _reset_mark(self, acc):
+        """What an account's name carries while it has a reset kept."""
+        saved = self._reset_saved(acc)
+        return f'  \u21ba{saved[0]}' if saved else ''
+
+    def _switch_tip(self, aid):
+        """Hover text of an account's name: what a click does, and the reset
+        it has kept."""
+        saved = self._reset_saved(next((a for a in self.cfg.get('accounts', [])
+                                        if a.get('id') == aid), None))
+        return t('others_switch_tip') + (f'\n{saved[1]}' if saved else '')
+
     def _on_other(self, aid, data, err, keep=False):
         """An answer about an account that is not on the bars (main thread)."""
         state = self._others.setdefault(aid, {})
         if data is not None:
             state.update(data=data, error=None)
+            self._note_week(next((a for a in self.cfg.get('accounts', [])
+                                  if a.get('id') == aid), None), data)
         elif not (keep and state.get('data')):
             state.update(data=None, error=err)
         self._refresh_others()
@@ -7779,7 +7975,7 @@ class Widget:
             ctx = self._context_of(acc, d)
             if ctx:
                 rows.append(('context', t('agy_context'), ctx[0], None))
-            view.append({'id': acc['id'], 'title': self._account_label(acc, 32),
+            view.append({'id': acc['id'], 'title': self._account_label(acc, 32) + self._reset_mark(acc),
                          'rows': rows, 'note': note,
                          'context': ctx[1] if ctx else '', 'tip': ctx[2] if ctx else ''})
         return view
@@ -7886,6 +8082,7 @@ class Widget:
                      else self._others.get(acc['id']) or {})
             d, error, cells = state.get('data'), state.get('error') or '', []
             who = self._account_label(acc, 40)
+            saved = self._reset_saved(acc)
             if d:
                 labels = self._labels_of(acc, d)
                 agy = account_provider(acc) == PROVIDER_AGY
@@ -7914,7 +8111,8 @@ class Widget:
                     when = (format_reset(resets_at, RESET_NO_PREFIX, parts=(True, False))
                             or ('' if pct else t('not_used')))
                     full = format_reset(resets_at, RESET_FULL, parts=(True, True)) or ''
-                    tip = '\n'.join(x for x in (who, f'{labels[code]}: {int(pct)}%', full) if x)
+                    tip = '\n'.join(x for x in (who, f'{labels[code]}: {int(pct)}%', full,
+                                                saved[1] if saved else '') if x)
                     cells.append((code, self._ring_kind(acc, group), float(pct),
                                   ' \u00b7 '.join(x for x in (short, when) if x), tip))
                 ctx = self._context_of(acc, d)
@@ -7932,7 +8130,9 @@ class Widget:
                 note = '\u2026'
             view.append({'id': acc['id'], 'cells': cells, 'note': note,
                          'bad': bool(error) and not cells,
-                         'who': self._title_text() if mine else self._account_label(acc)})
+                         'who': (self._title_text() if mine else
+                                 self._account_label(acc) + self._reset_mark(acc)),
+                         'saved': saved})
         return view
 
     def _refresh_rings(self, fit=True):
@@ -7943,8 +8143,8 @@ class Widget:
         to show changes."""
         view = self._rings_view()
         strip = self._rings_strip
-        shape = (strip,) + tuple((v['id'], tuple(c[0] for c in v['cells']), bool(v['note']))
-                                 for v in view)
+        shape = (strip,) + tuple((v['id'], tuple(c[0] for c in v['cells']), bool(v['note']),
+                                  bool(v['saved'])) for v in view)
         body = self.rings_body
         before = self.rings_frame.winfo_reqheight()
         if shape != self._rings_shape:
@@ -7976,6 +8176,9 @@ class Widget:
                 if line is not None:
                     line.config(text=sub)
                 hold['text'] = tip
+            if made.get('mark') is not None:
+                made['mark'].config(text=f"\u21ba{v['saved'][0]}")
+                made['mark_hold']['text'] = f"{v['who']}\n{v['saved'][1]}"
             if made['note'] is None:
                 continue
             if strip:
@@ -8037,8 +8240,16 @@ class Widget:
                 note.pack(side='left', padx=(0, 6))
                 self._bind_drag(note)
                 self._tooltip(note, lambda h=note_hold: h['text'], delay=500)
+            mark, mark_hold = None, {'text': ''}
+            if v['saved']:
+                # No name on this line to carry it: the mark stands alone.
+                mark = tk.Label(row, text='', font=FT_B, fg=DOT_GREEN, bg=BG, padx=0, pady=0)
+                mark.pack(side='left', padx=(0, 8))
+                self._bind_drag(mark)
+                self._tooltip(mark, lambda h=mark_hold: h['text'], delay=500)
             self._rings_rows[v['id']] = {'cells': cells, 'note': note, 'head': None,
-                                         'note_hold': note_hold}
+                                         'note_hold': note_hold, 'mark': mark,
+                                         'mark_hold': mark_hold}
         menu = tk.Label(row, text='\u2261', font=('Segoe UI', 11), fg=DIM, bg=BG,
                         cursor='hand2', padx=0, pady=0)
         # Clear of the resize dot, which stands in the corner.
@@ -8098,7 +8309,7 @@ class Widget:
                             anchor='w', cursor='hand2', pady=0)
             head.pack(fill='x', padx=PAD, pady=(4, 0))
             head.bind('<Button-1>', lambda e, aid=v['id']: self._switch_account(aid))
-            self._tooltip(head, lambda: t('others_switch_tip'), delay=700)
+            self._tooltip(head, lambda aid=v['id']: self._switch_tip(aid), delay=700)
         row = tk.Frame(self.rings_body, bg=BG)
         row.pack(fill='x', padx=PAD, pady=(6, 0))
         self._bind_drag(row)
@@ -8144,7 +8355,7 @@ class Widget:
                             cursor='hand2')
             head.pack(fill='x', padx=PAD)
             head.bind('<Button-1>', lambda e, aid=v['id']: self._switch_account(aid))
-            self._tooltip(head, lambda: t('others_switch_tip'), delay=700)
+            self._tooltip(head, lambda aid=v['id']: self._switch_tip(aid), delay=700)
         rows, tip = {}, {'text': ''}
         for code in (r[0] for r in v['rows']):
             # A Section packs itself, with the margins of the bars above.
@@ -8645,6 +8856,7 @@ class Widget:
             self._fetch_once()
             # And then every other account, for their blocks under the bars.
             self._fetch_others()
+            self._watch_resets()
         finally:
             # Always released, or the widget would never refresh again. Read
             # and cleared under the lock: a refresh queued at this exact
@@ -8914,6 +9126,7 @@ class Widget:
         if on_show:
             self._others.setdefault(on_show, {}).update(
                 data=d, error=None, tried=time.time())
+            self._note_week(active_account(self.cfg), d)
         self._refresh_others()
         self._start_countdown()
         self._update_minsize()
@@ -13704,6 +13917,14 @@ class Widget:
             if result == 'reset':
                 wlog('RESET  used: cleared ' + (','.join(answer.get('cleared') or []) or '-'))
                 note = t('reset_done')
+                # Not news when the week is next read, and one less kept.
+                a = holder()
+                if a is not None:
+                    a['reset_used_at'] = int(time.time())
+                    save_cfg(self.cfg)
+                getattr(self, '_resets', {}).pop(acc_id, None)
+                getattr(self, '_resets_due', {}).pop(acc_id, None)
+                self._refresh_others()
                 if acc_id == self.cfg.get('active_account'):
                     self.refresh()
             else:
