@@ -264,7 +264,7 @@ BAR_DEFAULT_FILL = {'session': BAR_FILL_SESSION,
 BAR_PRESETS = [BAR_FILL_SESSION, BAR_FILL_WEEKLY, BAR_FILL_HIGH, BAR_FILL_PURPLE]
 
 # ─── App ────────────────────────────────────────────
-APP_VERSION = '2.13.0'
+APP_VERSION = '2.13.1'
 
 # ─── Auto-update ────────────────────────────────────
 # This fork's own releases: it carries the pt-BR translation, the Antigravity
@@ -277,6 +277,7 @@ UPDATE_RELEASES_URL = f'https://github.com/{UPDATE_REPO}/releases'
 UPDATE_ASSET_NAME = 'ClaudeUsage-Setup.exe'
 UPDATE_CHECK_INTERVAL_S = 24 * 3600       # default throttle between auto-checks
 UPDATE_STARTUP_DELAY_MS = 10_000          # check 10s after widget ready
+UPDATE_TICK_MS = 3600 * 1000              # how often a running widget asks whether one is due
 UPDATE_CHANGELOG_MAX_CHARS = 1400         # truncate release body shown in dialog
 
 # ─── Layout ──────────────────────────────────────────
@@ -11774,33 +11775,52 @@ class Widget:
     # ── Auto-update ──────────────────────────────────
 
     def _schedule_update_check(self):
-        """Schedule the update check shortly after startup.
+        """Look for a new version shortly after startup, and go on looking
+        for as long as the widget runs.
 
-        Normally throttled to once every `UPDATE_CHECK_INTERVAL_S` seconds
-        (24h) to be polite to the GitHub API. Can be overridden by setting
+        Throttled to once every `UPDATE_CHECK_INTERVAL_S` seconds (24h) to be
+        polite to the GitHub API. At startup that can be overridden by setting
         `always_check_updates: true` in config.json - useful during development
         on the maintainer's machine where every launch should re-check.
         """
-        if not self.cfg.get('update_check_enabled', True):
-            return
-        if not self.cfg.get('always_check_updates', False):
-            last = self.cfg.get('last_update_check', 0)
-            now_ts = int(datetime.now().timestamp())
-            if now_ts - last < UPDATE_CHECK_INTERVAL_S:
-                return
-        self.root.after(UPDATE_STARTUP_DELAY_MS, self._auto_check_updates)
+        self.root.after(UPDATE_TICK_MS, self._update_tick)
+        if (self.cfg.get('update_check_enabled', True)
+                and (self.cfg.get('always_check_updates', False) or self._update_due())):
+            self.root.after(UPDATE_STARTUP_DELAY_MS, self._auto_check_updates)
+
+    def _update_tick(self):
+        """Every hour: is a check due? It used to be asked at startup alone,
+        and a widget left running for weeks never heard of a new version.
+        Hourly rather than one timer of a day: a timer stands still while the
+        computer sleeps, and the clock does not."""
+        self.root.after(UPDATE_TICK_MS, self._update_tick)
+        if self.cfg.get('update_check_enabled', True) and self._update_due():
+            self._auto_check_updates()
+
+    def _update_due(self):
+        """Whether the last check is a day old, or did not reach GitHub. One
+        dated in the future (the clock was moved) counts for nothing."""
+        if getattr(self, '_update_unreached', False):
+            return True
+        last = max(self.cfg.get('last_update_check', 0) or 0,
+                   getattr(self, '_update_checked_at', 0))
+        return not 0 <= datetime.now().timestamp() - last < UPDATE_CHECK_INTERVAL_S
 
     def _auto_check_updates(self):
         """Run a non-blocking update check; show banner only if newer + not skipped."""
+        self._update_checked_at = int(datetime.now().timestamp())
         # Only persist the timestamp when we're respecting the throttle, so the
         # dev override doesn't clutter the config with a stale marker.
         if not self.cfg.get('always_check_updates', False):
-            self.cfg['last_update_check'] = int(datetime.now().timestamp())
+            self.cfg['last_update_check'] = self._update_checked_at
             save_cfg(self.cfg)
         threading.Thread(target=self._do_check_auto, daemon=True).start()
 
     def _do_check_auto(self):
         info = check_latest_release()
+        # Asked again at the next tick, not in a day: at startup the network
+        # is often not up yet.
+        self._update_unreached = not info
         if not info:
             return
         if not is_newer_version(info['version']):
@@ -11808,7 +11828,21 @@ class Widget:
         if self.cfg.get('skip_version') == info['version']:
             wlog(f"UPDATE  v{info['version']} skipped by user preference")
             return
-        self.root.after(0, self._show_update_banner, info)
+        self.root.after(0, self._offer_update, info)
+
+    def _offer_update(self, info):
+        """The banner, unless the user already has this in front of them: one
+        nobody answered yet, or the update dialog itself."""
+        if getattr(self, '_update_banner', None):
+            return
+        dialog = self._dialogs.get('update')
+        try:
+            # One closed is still listed there.
+            if dialog is not None and dialog.winfo_exists():
+                return
+        except tk.TclError:
+            pass
+        self._show_update_banner(info)
 
     def _check_updates_manual(self):
         """Menu entry: always runs a fresh check and shows a result either way."""

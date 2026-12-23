@@ -289,7 +289,7 @@ Abra com **≡**, com o botão **☰** ou com o clique direito na barra no modo 
 - **Contas e barras** (com mais de uma conta): as contas a exibir e as barras de cada uma
 - **Dados e alertas:** intervalo de atualização (10 a 3600 s) e notificações por faixa
 - **Contas…:** abre a janela de contas (adicionar, alternar, renomear, remover, atualizar a chave de sessão)
-- **Geral:** idioma, iniciar com o Windows, verificar atualizações, abrir o repositório no GitHub, abrir o `config.json`, rodar o autoteste de conexão
+- **Geral:** idioma, iniciar com o Windows, verificar atualizações (o widget também verifica sozinho, uma vez a cada 24 horas, ao abrir e enquanto estiver aberto), abrir o repositório no GitHub, abrir o `config.json`, rodar o autoteste de conexão
 - **Sair**
 
 ## Configuração avançada
@@ -337,6 +337,7 @@ Verificações que acompanham o fork:
 
 ```powershell
 python scripts\check-i18n.py          # os quatro idiomas têm as mesmas chaves
+python scripts\test-update-check.py   # quando o widget procura versão nova
 python scripts\test-agy-accounts.py   # conector do Antigravity, com respostas simuladas
 python scripts\test-agy-widget.py     # o widget inteiro sobre contas simuladas
 ```
