@@ -11,6 +11,7 @@ import base64
 import io
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import time
@@ -30,6 +31,8 @@ SCRATCH = os.path.join(BENCH, 'scratch')
 os.makedirs(SCRATCH)
 os.environ['CLAUDE_WIDGET_AGY_CRED'] = CRED
 os.environ['CLAUDE_WIDGET_AGY_BIN'] = BINARY
+HOME = os.path.join(BENCH, 'antigravity-cli')
+os.environ['CLAUDE_WIDGET_AGY_HOME'] = HOME
 
 import agy_accounts as agy  # noqa: E402
 
@@ -125,6 +128,56 @@ class Cli:
         if self.during:
             self.during()
         return self.code, self.out, self.err
+
+
+def varint(n):
+    out = b''
+    while n > 127:
+        out, n = out + bytes([n & 127 | 128]), n >> 7
+    return out + bytes([n])
+
+
+def pb(number, value):
+    """One protobuf field: an int, or bytes."""
+    if isinstance(value, int):
+        return varint(number << 3) + varint(value)
+    return varint(number << 3 | 2) + varint(len(value)) + value
+
+
+def generation(used, most=512000, model='Gemini 4 Neon (Medium)'):
+    """A row of gen_metadata, with the fields around the ones read."""
+    window = pb(1, used) + pb(3, pb(2, used)) + (pb(4, most) if most else b'')
+    return pb(1, pb(3, 1533) + pb(4, pb(2, 2807) + pb(5, 247668))
+              + pb(9, pb(1, 1268) + pb(10, window)) + pb(21, model.encode())) + pb(3, b'x' * 300)
+
+
+def conversation(name, rows, age=0, now=None, parent=''):
+    """A conversation as the CLI keeps one, last written `age` seconds ago."""
+    folder = os.path.join(HOME, 'conversations')
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, name + '.db')
+    db = sqlite3.connect(path)
+    db.execute('create table if not exists gen_metadata '
+               '(idx integer primary key, data blob, size integer)')
+    db.execute('delete from gen_metadata')
+    db.executemany('insert into gen_metadata values (?, ?, 0)', enumerate(rows))
+    db.commit()
+    db.close()
+    at = (NOW if now is None else now) - age
+    os.utime(path, (at, at))
+    db = sqlite3.connect(os.path.join(HOME, 'conversation_summaries.db'))
+    db.execute('create table if not exists conversation_summaries (conversation_id text '
+               'primary key, parent_conversation_id text, nesting_depth integer)')
+    db.execute('insert or replace into conversation_summaries values (?, ?, ?)',
+               (name, parent, 1 if parent else 0))
+    db.commit()
+    db.close()
+    return path
+
+
+def no_conversations():
+    import shutil
+    shutil.rmtree(HOME, ignore_errors=True)
 
 
 CHECKS = []
@@ -377,7 +430,7 @@ def nothing_is_written_and_no_secret_is_said():
 def the_doctor_reads_as_a_report():
     fresh()
     steps = agy.doctor(Cli(weekly_only()), scratch=SCRATCH)
-    assert [s[0] for s in steps] == ['cli', 'login', 'usage', 'bars'], steps
+    assert [s[0] for s in steps] == ['cli', 'login', 'usage', 'bars', 'context'], steps
     assert all(s[1] in ('ok', 'info') for s in steps), steps
     assert EMAIL not in str(steps) and '...@example.com' in steps[1][2]
     assert 'first=3.6% of Gemini Models (168h) second=- third=-' in steps[3][2], steps[3]
@@ -402,6 +455,59 @@ def windows_and_moments_are_read():
                                                          tzinfo=timezone.utc)
     assert agy.when('2026-11-16T07:40:37.0044266-03:00').utcoffset().total_seconds() == -10800
     assert agy.when('not a time') is None and agy.when(None) is None
+
+
+@check
+def context_is_that_of_the_conversation_last_used():
+    no_conversations()
+    assert agy.context(NOW) is None
+    conversation('old', [generation(100000)], age=3600)
+    conversation('new', [generation(1000), generation(430865)], age=60)
+    got = agy.context(NOW)
+    assert (got['used'], got['max'], got['model']) == (430865, 512000,
+                                                       'Gemini 4 Neon (Medium)'), got
+    assert got['at'] == NOW - 60
+    conversation('sub', [generation(9000)], age=5, parent='new')
+    assert agy.context(NOW)['used'] == 430865, 'a sub-agent is not the current one'
+    assert agy.context(NOW + 2 * 86400) is None, 'yesterday is not now'
+
+
+@check
+def context_survives_what_it_does_not_know():
+    no_conversations()
+    # A call still being made says nothing yet: the one before it does.
+    path = conversation('a', [generation(2000), generation(3000, most=0), b'\xff\xff', b''])
+    assert agy.context(NOW)['used'] == 2000
+    conversation('a', [b'\x0a\x05ab'])
+    assert agy.context(NOW) is None
+    with open(path, 'wb') as f:
+        f.write(b'not a database' * 100)
+    os.utime(path, (NOW, NOW))
+    assert agy.context(NOW) is None
+    no_conversations()
+
+
+@check
+def context_leaves_the_files_alone():
+    no_conversations()
+    path = conversation('a', [generation(2000)])
+    db = sqlite3.connect(path)
+    db.execute('pragma journal_mode=wal')
+    db.close()
+    os.utime(path, (NOW, NOW))
+    listed = lambda: sorted(os.listdir(os.path.dirname(path)))  # noqa: E731
+    before, whole = listed(), open(path, 'rb').read()
+    assert agy.context(NOW)['used'] == 2000
+    assert listed() == before == ['a.db'] and open(path, 'rb').read() == whole, listed()
+    # Open in the CLI: what is only in the log so far is read too.
+    db = sqlite3.connect(path)
+    db.execute('insert into gen_metadata values (1, ?, 0)', (generation(7000),))
+    db.commit()
+    try:
+        assert agy.context(time.time())['used'] == 7000
+    finally:
+        db.close()
+    no_conversations()
 
 
 def main():

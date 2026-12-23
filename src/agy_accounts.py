@@ -10,11 +10,15 @@ from any other and refused ("this client is no longer supported"), which is
 the kind of thing that changes again without notice. The command is the
 interface Google wrote for this.
 
-The one thing read besides that answer is who is signed in: the address in
+The one thing the quota needs besides that answer is who is signed in: the address in
 the login the CLI keeps in the Windows Credential Manager. The quota belongs
 to whoever signed in to `agy` last, and an account in the widget is one
 Google account, so the two are compared before anything is shown. The entry
 is read and never written, and nothing else in it is kept.
+
+How full the context of the conversation in progress is comes from somewhere
+else, since no command of the CLI tells it: the database the CLI keeps of each
+conversation on this computer, opened read-only (context, below).
 
 Like cc_accounts, this module draws nothing and knows no language: a failure
 is an AgyError carrying the KEY of a sentence and the values that go in it.
@@ -31,11 +35,13 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import tempfile
 import threading
 import time
 from ctypes import wintypes
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 CRED_TARGET = 'gemini:antigravity'
 
@@ -52,6 +58,10 @@ USAGE_GAP_S = 5 * 60
 ENV_CRED = 'CLAUDE_WIDGET_AGY_CRED'
 ENV_TARGET = 'CLAUDE_WIDGET_AGY_TARGET'
 ENV_BIN = 'CLAUDE_WIDGET_AGY_BIN'
+ENV_HOME = 'CLAUDE_WIDGET_AGY_HOME'
+
+# A conversation nobody has touched for this long is not the current one.
+CONTEXT_MAX_AGE_S = 24 * 3600
 
 
 class AgyError(RuntimeError):
@@ -489,6 +499,165 @@ def usage(run, expect_email=None, now=None, fresh=False, scratch=None):
         return result
 
 
+# ── the context of the current conversation ──────────────────────────────────
+
+# Where a row of gen_metadata, a protobuf message, says how full the context
+# was: chat_model.chat_start_metadata.context_window_metadata, and in it
+# estimated_tokens_used and max_context_tokens. The names are the CLI's own,
+# from the descriptors in its binary (1.5.x). The maximum is the point where
+# the CLI compacts the conversation, not the model's raw capacity: it is what
+# the CLI's own "ctx 42%" is measured against.
+_CONTEXT_PATH = (1, 9, 10)
+_USED, _MAX = 1, 4
+_MODEL_PATH = (1, 21)
+
+
+def _varint(data, i):
+    value = shift = 0
+    while True:
+        byte = data[i]
+        i += 1
+        value |= (byte & 127) << shift
+        if byte < 128:
+            return value, i
+        shift += 7
+        if shift > 63:
+            raise ValueError('varint')
+
+
+def _fields(data):
+    """(number, value) of a protobuf message: an int, or the bytes of a text
+    or a message; fixed-width numbers are passed over."""
+    i = 0
+    while i < len(data):
+        tag, i = _varint(data, i)
+        kind = tag & 7
+        if kind == 0:
+            value, i = _varint(data, i)
+            yield tag >> 3, value
+        elif kind == 2:
+            size, i = _varint(data, i)
+            if i + size > len(data):
+                raise ValueError('cut short')
+            yield tag >> 3, data[i:i + size]
+            i += size
+        elif kind in (1, 5):
+            i += 8 if kind == 1 else 4
+        else:
+            raise ValueError('wire type')
+
+
+def _at(data, path):
+    """The first value at a path of field numbers, or None."""
+    for number in path:
+        if not isinstance(data, bytes):
+            return None
+        data = next((v for n, v in _fields(data) if n == number), None)
+    return data
+
+
+def parse_context(data):
+    """{'used', 'max', 'model'} from one row of gen_metadata, or None when it
+    does not say."""
+    try:
+        window = _at(data, _CONTEXT_PATH)
+        used, most = _at(window, (_USED,)), _at(window, (_MAX,))
+        model = _at(data, _MODEL_PATH)
+    except (ValueError, IndexError, TypeError):
+        return None
+    if not isinstance(used, int) or not isinstance(most, int) or used <= 0 or most <= 0:
+        return None
+    return {'used': used, 'max': most,
+            'model': _one_line(model.decode('utf-8', 'replace'), 60)
+            if isinstance(model, bytes) else ''}
+
+
+def _open_ro(path):
+    """A database of the CLI's, for reading and nothing else. One with no
+    write-ahead log beside it is closed, and is opened as a file that does
+    not change: SQLite would otherwise leave two files of its own there."""
+    live = os.path.exists(path + '-wal')
+    return sqlite3.connect(Path(path).absolute().as_uri()
+                           + ('?mode=ro' if live else '?mode=ro&immutable=1'),
+                           uri=True, timeout=1)
+
+
+def _touched(path):
+    """When a conversation was last written. Under a write-ahead log that is
+    the log's time; an empty log is one that a reader left."""
+    at = os.path.getmtime(path)
+    try:
+        log = os.stat(path + '-wal')
+        if log.st_size:
+            at = max(at, log.st_mtime)
+    except OSError:
+        pass
+    return at
+
+
+def _sub_conversations(home):
+    """The conversations another one started (a sub-agent's): never the one
+    the user is in. Not known is none."""
+    try:
+        db = _open_ro(os.path.join(home, 'conversation_summaries.db'))
+        try:
+            return {row[0] for row in db.execute(
+                'select conversation_id from conversation_summaries '
+                "where parent_conversation_id <> '' or nesting_depth > 0")}
+        finally:
+            db.close()
+    except (sqlite3.Error, OSError):
+        return set()
+
+
+def context(now=None):
+    """How full the context of the conversation last used in the CLI is:
+    {'used', 'max', 'model', 'at'}, or None when there is none to tell of.
+
+    Never an error: the format of these files is the CLI's own business and
+    may change, and the quota does not depend on it.
+    """
+    home = os.environ.get(ENV_HOME)
+    if not home:
+        if on_bench():
+            return None
+        home = os.path.join(os.path.expanduser('~'), '.gemini', 'antigravity-cli')
+    now = time.time() if now is None else now
+    folder = os.path.join(home, 'conversations')
+    found = []
+    try:
+        for name in os.listdir(folder):
+            if name.endswith('.db'):
+                path = os.path.join(folder, name)
+                try:
+                    found.append((_touched(path), name[:-3], path))
+                except OSError:
+                    continue
+    except OSError:
+        return None
+    found = sorted((f for f in found if now - f[0] <= CONTEXT_MAX_AGE_S), reverse=True)
+    if not found:
+        return None
+    subs = _sub_conversations(home)
+    current = next((f for f in found if f[1] not in subs), None)
+    if current is None:
+        return None
+    try:
+        db = _open_ro(current[2])
+        try:
+            # The last few: the newest may be of a call still being made.
+            for (data,) in db.execute(
+                    'select data from gen_metadata order by idx desc limit 5'):
+                got = parse_context(data)
+                if got:
+                    return dict(got, at=current[0])
+        finally:
+            db.close()
+    except (sqlite3.Error, OSError):
+        pass
+    return None
+
+
 def doctor(run, scratch=None):
     """The reading, step by step, for a report someone can paste:
     [(step, 'ok' | 'fail' | 'info', detail)]. An address is cut to its
@@ -531,4 +700,8 @@ def doctor(run, scratch=None):
         ('%s%% of %s' % (placed['limits'][0]['percent'],
                          placed['limits'][0]['scope']['model']['display_name'] or '?'))
         if placed['limits'] else '-')))
+    ctx = context()
+    steps.append(('context', 'info', '%d of %d tokens (%s)' % (
+        ctx['used'], ctx['max'], ctx['model'] or '?') if ctx
+        else 'no conversation in the last 24 hours, or not readable'))
     return steps

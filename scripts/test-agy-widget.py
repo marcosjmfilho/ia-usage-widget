@@ -715,7 +715,7 @@ def rings_launch(root):
           and on(widget.rings_head) != strip)
     cells = lambda aid: len(widget._rings_rows.get(aid, {}).get('cells', {}))  # noqa: E731
     check('its rings come with the answers',
-          (yield 15, lambda: widget._has_usage and cells('agy-1') == 3
+          (yield 15, lambda: widget._has_usage and cells('agy-1') == 4
            and cells('claude-1') == 3), dict(widget._rings_rows))
     yield 0.5, None
     r = widget.root
@@ -735,13 +735,54 @@ def rings_launch(root):
            widget.rings_frame.winfo_reqwidth(), widget.root.winfo_reqheight()))
 
 
+def context_launch(root):
+    """The context of the conversation in progress, on the bars layout."""
+    widget = HOLD['widget']
+    made = lambda: widget._others_rows.get('context')  # noqa: E731
+    fits = lambda: widget.root.winfo_height() == widget.root.winfo_reqheight()  # noqa: E731
+    check('the context comes under the bars of its account',
+          (yield 15, lambda: made() is not None))
+    yield 0.5, None
+    sec = made()['rows']['context']
+    check('with its percentage and its tokens',
+          (sec.lbl.cget('text'), int(sec._pct), sec.lbl_sub.cget('text'))
+          == ('Contexto', 84, '431k/512k') and made()['head'] is None and fits(),
+          (sec.lbl.cget('text'), sec._pct, sec.lbl_sub.cget('text')))
+    check('and on hover, over the bars too',
+          'Contexto: 84%' in made()['tip']['text']
+          and 'Contexto: 84%' in widget._bar_tip(widget.s_session), made()['tip']['text'])
+    widget._toggle_context('agy-1')
+    yield 0.4, None
+    check('taken off, it goes', made() is None and fits()
+          and widget.cfg['accounts'][1].get('context_hidden') is True)
+    widget._toggle_context('agy-1')
+    yield 0.4, None
+    check('and put back, it is there again', made() is not None and fits()
+          and 'context_hidden' not in widget.cfg['accounts'][1])
+    check('a claude account has none',
+          widget._context_of(CLAUDE, widget._last_data) is None)
+    widget._switch_account('claude-1')
+    block = lambda: widget._others_rows.get('agy-1', {}).get('rows', {})  # noqa: E731
+    check('off the bars, it is in the block of its account',
+          (yield 15, lambda: made() is None and 'context' in block()), list(block()))
+    widget._switch_account('agy-1')
+    yield 15, lambda: made() is not None
+    widget._error('x')
+    yield 0.4, None
+    check('an account in error shows no context', made() is None)
+
+
 def main():
+    if '--context' in sys.argv[1:]:
+        globals()['script'] = context_launch
     strip = '--rings-strip' in sys.argv[1:]
     rings = strip or '--rings' in sys.argv[1:]
     if rings:
         globals()['script'] = rings_launch
-    else:
+    elif '--context' not in sys.argv[1:]:
         model_checks()
+    if rings or '--context' in sys.argv[1:]:
+        bench.conversation('now', [bench.generation(430865)], now=time.time())
     bench.fresh()
     with open(w.CFG, 'w', encoding='utf-8') as f:
         json.dump({'accounts': [CLAUDE, AGY], 'active_account': 'agy-1',
@@ -754,13 +795,14 @@ def main():
                       if rings else {})}, f)
     w.tk.Tk.mainloop = drive
     w.Widget()
-    if not rings:
+    if not rings and '--context' not in sys.argv[1:]:
         # Once more, from a config that opens in the ring layout: in a
         # process of its own, as a second window in this one would reuse
         # pictures made for a Tk that is gone.
         import subprocess
         for form, what in (('--rings', 'the widget opens in the ring layout too'),
-                           ('--rings-strip', 'and in its strip')):
+                           ('--rings-strip', 'and in its strip'),
+                           ('--context', 'the context has a bar of its own')):
             again = subprocess.run([sys.executable, os.path.abspath(__file__), form],
                                    capture_output=True, timeout=120)
             lines = again.stdout.decode('utf-8', 'replace').splitlines()

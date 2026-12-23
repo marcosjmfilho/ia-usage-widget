@@ -78,6 +78,7 @@ An account can instead belong to Google's Antigravity CLI (`agy`), a separate pr
 - The CLI writes a log of each run, which contains the address of the Google account. The widget asks for that log in a file of its own (`--log-file`, under `%LOCALAPPDATA%\Claude Usage\`) and deletes it as soon as the run ends.
 - The widget reads the Antigravity CLI's entry in the Windows Credential Manager (`gemini:antigravity`) for one thing: the e-mail address of the Google account signed in. The entry also holds the CLI's tokens; the widget does not use them, does not keep them and does not send them anywhere. The entry is never written or deleted.
 - That e-mail address is stored in the widget's config, so that it can refuse to show another Google account's quota under this account's name.
+- To show how full the context of the current conversation is, the widget opens, read-only, the databases the CLI keeps under `~/.gemini/antigravity-cli/` (the conversation last used, and the list that tells a sub-agent's from the user's). It takes from them the number of tokens in the context, the maximum, the model's name and the time of last use. The text of the conversations is not used, stored, logged or sent anywhere.
 - Removing the account from the widget removes that value. The Antigravity CLI and its login are not touched.
 
 ## Data collected by us

@@ -258,11 +258,13 @@ BAR_TRACK_PURPLE  = '#2a1d3a'
 # quick-pick presets the swatch offers.
 BAR_DEFAULT_FILL = {'session': BAR_FILL_SESSION,
                     'weekly':  BAR_FILL_WEEKLY,
-                    'sonnet':  BAR_FILL_HIGH}
+                    'sonnet':  BAR_FILL_HIGH,
+                    # Not a limit: the context of an Antigravity conversation.
+                    'context': BAR_FILL_PURPLE}
 BAR_PRESETS = [BAR_FILL_SESSION, BAR_FILL_WEEKLY, BAR_FILL_HIGH, BAR_FILL_PURPLE]
 
 # ─── App ────────────────────────────────────────────
-APP_VERSION = '2.12.1'
+APP_VERSION = '2.13.0'
 
 # ─── Auto-update ────────────────────────────────────
 # This fork's own releases: it carries the pt-BR translation, the Antigravity
@@ -1085,6 +1087,9 @@ LANG = {
         'agy_no_limit': 'No other limit',
         'others_switch_tip': 'Click to put this account on the main bars',
         'agy_no_quota': 'The Antigravity CLI answered, but with no quota to show for this account.',
+        'agy_context': 'Context',
+        'agy_context_tokens': '{used} of {max} tokens before it is compacted',
+        'agy_context_of': 'Conversation last used in the Antigravity CLI, {time}',
         'selftest_api_agy': 'Antigravity quota received',
         # Kept for legacy references - consolidated into dlg_step_* above
     },
@@ -1411,6 +1416,9 @@ LANG = {
         'agy_no_limit': 'Nessun altro limite',
         'others_switch_tip': 'Clicca per mettere questo account sulle barre principali',
         'agy_no_quota': 'Antigravity CLI ha risposto, ma senza una quota da mostrare per questo account.',
+        'agy_context': 'Contesto',
+        'agy_context_tokens': '{used} di {max} token prima della compattazione',
+        'agy_context_of': 'Ultima conversazione usata in Antigravity CLI, {time}',
         'selftest_api_agy': 'Quota di Antigravity ricevuta',
     },
     'ja': {
@@ -1738,6 +1746,9 @@ LANG = {
         'agy_no_limit': '他の制限なし',
         'others_switch_tip': 'クリックすると、このアカウントをメインのバーに表示します',
         'agy_no_quota': 'Antigravity CLI から応答がありましたが、このアカウントに表示できる利用枠がありません。',
+        'agy_context': 'コンテキスト',
+        'agy_context_tokens': '圧縮まで {used} / {max} トークン',
+        'agy_context_of': 'Antigravity CLI で最後に使った会話、{time}',
         'selftest_api_agy': 'Antigravity の利用枠を取得しました',
     },
     'pt-BR': {
@@ -2068,6 +2079,9 @@ LANG = {
         'agy_no_limit': 'Sem outro limite',
         'others_switch_tip': 'Clique para colocar esta conta nas barras principais',
         'agy_no_quota': 'O Antigravity CLI respondeu, mas sem cota para mostrar nesta conta.',
+        'agy_context': 'Contexto',
+        'agy_context_tokens': '{used} de {max} tokens até a compactação',
+        'agy_context_of': 'Última conversa usada no Antigravity CLI, {time}',
         'selftest_api_agy': 'Cota do Antigravity recebida',
     },
 }
@@ -3704,6 +3718,10 @@ def _ring_image(size, width, pct, color, track, bg, kind, ink):
         for dx in (-0.36 * r, 0.36 * r):
             d.ellipse((c + dx - 0.6 * r, c - 0.6 * r, c + dx + 0.6 * r, c + 0.6 * r),
                       outline=tint, width=pen)
+    elif kind == 'context':
+        # Lines of a text: what the conversation holds.
+        for dy, end in ((-0.7, 0.85), (0.0, 0.85), (0.7, 0.2)):
+            stroke(c - 0.85 * r, c + dy * r, c + end * r, c + dy * r)
     else:
         d.ellipse((c - 0.62 * r, c - 0.62 * r, c + 0.62 * r, c + 0.62 * r),
                   outline=tint, width=pen)
@@ -5456,6 +5474,9 @@ def fetch_usage_antigravity(acc, fresh=False):
     data = agy_accounts.bars(got['buckets'])
     data['provider'] = PROVIDER_AGY
     data['agy'] = {'email': got.get('email') or ''}
+    # Asked anew at every reading, unlike the quota: a file on this computer,
+    # and it moves with every message.
+    data['context'] = agy_accounts.context()
     structure = tuple((b.get('id'), b.get('name'), b.get('window'), b.get('hours'),
                        b.get('disabled')) for b in got['buckets'])
     if structure != _agy_logged['structure']:
@@ -6190,6 +6211,7 @@ class Section:
         self._resets_at = None           # last reset time, to re-render at another width
         self._state = 'empty'            # 'empty' | 'missing' | 'ok' (see _render_reset)
         self._split = 0                  # 0 = whole; else the equal parts shown
+        self._note = ''                  # words in place of a reset (set_note)
         self._no_number = False          # a preview with no reading: no number drawn
 
         self.frame = tk.Frame(parent, bg=BG)
@@ -6317,6 +6339,8 @@ class Section:
             # Ahead of everything else, including the user's choice of what
             # this line carries: a refresh that failed is not a reset time.
             return getattr(self, '_err_word', None) or t('error')
+        if self._note:
+            return self._note
         if self._state == 'empty':
             return self.lbl_sub.cget('text')
         if self._state == 'missing':
@@ -6367,6 +6391,12 @@ class Section:
             self._trackc = self._track
         self._render_reset()
         self._draw(self.cv.winfo_width())
+
+    def set_note(self, text):
+        """What the line under the bar says when the bar is of something that
+        does not reset (the context of a conversation)."""
+        self._note = text
+        self._render_reset()
 
     def set_split(self, parts):
         """Show the bar in `parts` equal parts, 0 to show it whole.
@@ -7270,6 +7300,10 @@ class Widget:
         bare = full.removeprefix(t('reset_prefix') + ' ') if full else ''
         if full and shown not in (full, bare):
             lines.append(full)
+        ctx = None if sec._err else self._context_of(active_account(self.cfg),
+                                                     self._last_data)
+        if ctx:
+            lines.append(ctx[2])
         if sec._err and getattr(self, '_last_error', None):
             lines.append(self._last_error)
         elif getattr(self, '_soft_note', None):
@@ -7516,6 +7550,39 @@ class Widget:
         return {'session': label(slots.get('first'), True),
                 'weekly': label(slots.get('second'), False), 'sonnet': third}
 
+    @staticmethod
+    def _context_of(acc, d):
+        """The context of the conversation last used in the CLI, as (percent,
+        "431k/512k", its sentences for the tooltip), or None: not an
+        Antigravity account, none to tell of, or taken off by the user."""
+        ctx = (d or {}).get('context')
+        if (not ctx or account_provider(acc) != PROVIDER_AGY
+                or (acc or {}).get('context_hidden')):
+            return None
+
+        def short(n):
+            return f'{n / 1000:.0f}k' if n >= 1000 else str(n)
+
+        used, most = short(ctx['used']), short(ctx['max'])
+        pct = min(100.0, 100.0 * ctx['used'] / ctx['max'])
+        when = datetime.fromtimestamp(ctx['at']).strftime('%H:%M')
+        said = [f"{t('agy_context')}: {int(pct)}%",
+                t('agy_context_tokens').format(used=used, max=most),
+                t('agy_context_of').format(time=when)]
+        if ctx.get('model'):
+            said.append(ctx['model'])
+        return pct, f'{used}/{most}', '\n'.join(said)
+
+    def _toggle_context(self, acc_id):
+        """Show the context of an Antigravity account's conversation, or not."""
+        acc = next((a for a in self.cfg.get('accounts', []) if a.get('id') == acc_id), None)
+        if acc is None:
+            return
+        if not acc.pop('context_hidden', False):
+            acc['context_hidden'] = True
+        save_cfg(self.cfg)
+        self._refresh_others()
+
     def _account_label(self, acc, limit=22):
         """An account by name and service, cut to fit: "Work \u00b7 Claude",
         "Antigravity". The service is not said twice over a name that has it."""
@@ -7679,6 +7746,14 @@ class Widget:
         name, the bars it has among the ones chosen to be shown, or a note."""
         codes = ('session', 'weekly', 'sonnet')
         view = []
+        ctx = (None if self._last_error
+               else self._context_of(active_account(self.cfg), self._last_data))
+        if ctx:
+            # The account on the bars has its context right under them: a bar
+            # with no name over it, since it is of the account above.
+            view.append({'id': 'context', 'title': None, 'note': '', 'tip': ctx[2],
+                         'rows': [('context', t('agy_context'), ctx[0], None)],
+                         'context': ctx[1]})
         for acc in self._other_accounts():
             sel = (codes if (self._essential and self._expanded)
                    else tuple(self._bar_ids_of(acc)))
@@ -7700,8 +7775,12 @@ class Widget:
                 note = '' if rows else '\u2014'
             elif not note:
                 note = '\u2026'       # not read yet
+            ctx = self._context_of(acc, d)
+            if ctx:
+                rows.append(('context', t('agy_context'), ctx[0], None))
             view.append({'id': acc['id'], 'title': self._account_label(acc, 32),
-                         'rows': rows, 'note': note})
+                         'rows': rows, 'note': note,
+                         'context': ctx[1] if ctx else '', 'tip': ctx[2] if ctx else ''})
         return view
 
     def _refresh_others(self, fit=True):
@@ -7744,7 +7823,8 @@ class Widget:
         wrap = max(120, self.root.winfo_width() - 2 * PAD)
         for v in view:
             made = self._others_rows[v['id']]
-            made['head'].config(text=v['title'])
+            if made['head'] is not None:
+                made['head'].config(text=v['title'])
             for code, label, pct, resets_at in v['rows']:
                 sec = made['rows'][code]
                 sec.lbl.config(text=label)
@@ -7756,6 +7836,9 @@ class Widget:
                     sec.set_split(self.cfg.get('weekly_split', 0))
                 sec.set_reset_level(self.s_session._reset_level)
                 sec.update(pct, resets_at)
+                if code == 'context':
+                    sec.set_note(v['context'])
+                    made['tip']['text'] = v['tip']
             if made['note'] is not None:
                 made['note'].config(text=v['note'], wraplength=wrap,
                                     fg=RED if len(v['note']) > 1 else DIM)
@@ -7833,6 +7916,9 @@ class Widget:
                     tip = '\n'.join(x for x in (who, f'{labels[code]}: {int(pct)}%', full) if x)
                     cells.append((code, self._ring_kind(acc, group), float(pct),
                                   ' \u00b7 '.join(x for x in (short, when) if x), tip))
+                ctx = self._context_of(acc, d)
+                if ctx:
+                    cells.append(('context', 'context', ctx[0], ctx[1], f'{who}\n{ctx[2]}'))
             if cells:
                 note = ''
             elif error:
@@ -7867,8 +7953,9 @@ class Widget:
             if strip:
                 self._build_ring_strip(view)
             else:
+                columns = max([3] + [len(v['cells']) for v in view])
                 for n, v in enumerate(view):
-                    self._build_ring_row(v, first=(n == 0))
+                    self._build_ring_row(v, first=(n == 0), columns=columns)
             self._rings_shape = shape
         size = self.dp(self.RING_STRIP_D if strip else self.RING_D)
         width = self.dp(self.RING_STRIP_W if strip else self.RING_W)
@@ -7996,9 +8083,9 @@ class Widget:
                        self.root.winfo_reqheight())
         self._update_minsize(keep_height=True)
 
-    def _build_ring_row(self, v, first):
-        """One account's row of the ring layout: its name, then three equal
-        columns, so the rings of every account stand in line whatever their
+    def _build_ring_row(self, v, first, columns=3):
+        """One account's row of the ring layout: its name, then equal columns
+        (three, or four when an account shows its context too), so the rings of every account stand in line whatever their
         number. The first row is the account on show, named on the line of
         controls above it (rings_title); a click on another's name puts that
         account on show, as in the blocks under the bars."""
@@ -8014,7 +8101,7 @@ class Widget:
         row = tk.Frame(self.rings_body, bg=BG)
         row.pack(fill='x', padx=PAD, pady=(6, 0))
         self._bind_drag(row)
-        for n in range(3):
+        for n in range(columns):
             row.columnconfigure(n, weight=1, uniform='ring')
         cells = {}
         for n, code in enumerate(c[0] for c in v['cells']):
@@ -8036,7 +8123,7 @@ class Widget:
         if v['note']:
             note = tk.Label(row, text='', font=FT_S, fg=DIM, bg=BG, anchor='w',
                             justify='left')
-            note.grid(row=1, column=0, columnspan=3, sticky='w')
+            note.grid(row=1, column=0, columnspan=columns, sticky='w')
             self._bind_drag(note)
         self._rings_rows[v['id']] = {'cells': cells, 'note': note, 'head': head,
                                      'note_hold': None}
@@ -8046,25 +8133,33 @@ class Widget:
         (a Section, as on the account on show), or the line that says why
         there is none."""
         block = tk.Frame(self.others_frame, bg=BG)
-        block.pack(fill='x', pady=(8, 0))
-        tk.Frame(block, bg=BAR_BG, height=1).pack(fill='x', padx=PAD, pady=(0, 4))
-        head = tk.Label(block, text='', font=FT_B, fg=FG, bg=BG, anchor='w',
-                        cursor='hand2')
-        head.pack(fill='x', padx=PAD)
-        head.bind('<Button-1>', lambda e, aid=v['id']: self._switch_account(aid))
-        self._tooltip(head, lambda: t('others_switch_tip'), delay=700)
-        rows = {}
+        head = None
+        if v['title'] is None:
+            block.pack(fill='x')
+        else:
+            block.pack(fill='x', pady=(8, 0))
+            tk.Frame(block, bg=BAR_BG, height=1).pack(fill='x', padx=PAD, pady=(0, 4))
+            head = tk.Label(block, text='', font=FT_B, fg=FG, bg=BG, anchor='w',
+                            cursor='hand2')
+            head.pack(fill='x', padx=PAD)
+            head.bind('<Button-1>', lambda e, aid=v['id']: self._switch_account(aid))
+            self._tooltip(head, lambda: t('others_switch_tip'), delay=700)
+        rows, tip = {}, {'text': ''}
         for code in (r[0] for r in v['rows']):
             # A Section packs itself, with the margins of the bars above.
             sec = Section(block, '', *self._bar_ft(code))
             sec.cv.config(width=1)      # its width is the window's (fill='x')
             rows[code] = sec
+            if code == 'context':
+                for part in (sec.lbl, sec.cv, sec.lbl_sub):
+                    self._tooltip(part, lambda: tip['text'], delay=500)
         note = None
         if v['note']:
             note = tk.Label(block, text='', font=FT_S, fg=DIM, bg=BG, anchor='w',
                             justify='left')
             note.pack(fill='x', padx=PAD)
-        self._others_rows[v['id']] = {'head': head, 'rows': rows, 'note': note}
+        self._others_rows[v['id']] = {'head': head, 'rows': rows, 'note': note,
+                                      'tip': tip}
 
     def _other_sections(self):
         """The bars of the accounts that are not on show."""
@@ -9291,6 +9386,9 @@ class Widget:
         self.btn_r.config(fg=DIM)
         if self._rings:
             self._refresh_rings()
+        elif 'context' in getattr(self, '_others_rows', {}):
+            # The context under the bars goes as their numbers do.
+            self._refresh_others()
         self._update_minsize()
 
     def _schedule(self):
@@ -10728,6 +10826,7 @@ class Widget:
                 self._menu_section(m, t('menu_essential_bars'))
                 for code, name in self._bar_labels().items():
                     self._ess_bar_row(m, code, name, locked=False)
+                self._context_row(m, active_account(self.cfg))
         elif cat == 'show':
             accounts = [a for a in self.cfg.get('accounts', []) if a.get('id')]
             on_show = active_account(self.cfg)
@@ -10751,6 +10850,7 @@ class Widget:
                     a, (self._others.get(a['id']) or {}).get('data')))
                 for code, name in labels.items():
                     self._ess_bar_row(m, code, name, locked=False, acc=a)
+                self._context_row(m, a)
         elif cat == 'data':
             cur = self.cfg.get('refresh_ms', REFRESH) // 1000
             self._menu_row(m, f"{t('menu_refresh_interval')} ({cur}s)",
@@ -11524,6 +11624,15 @@ class Widget:
                 else:
                     w.bind('<Button-1>', lambda e, c=code, i=acc['id']: self._flyout_set(
                         lambda: self._toggle_bar_of(i, c)))
+
+    def _context_row(self, m, acc):
+        """The context, after the limits of an Antigravity account: chosen
+        apart from them, as it is not one."""
+        if acc is not None and account_provider(acc) == PROVIDER_AGY:
+            self._menu_row(m, t('agy_context'),
+                           lambda i=acc['id']: self._flyout_set(
+                               lambda: self._toggle_context(i)),
+                           marker=('' if acc.get('context_hidden') else '\u2713'))
 
     def _toggle_essential_bar(self, code):
         """Toggle a bar in/out of the shown set; re-apply layout live. Any bar
